@@ -62,7 +62,8 @@ in
     [[ $flash_id =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
     exec 9>"/run/lock/ghaf-nvme-$flash_id.lock"
     flock -n 9 || { echo "This recovery bundle is already in use." >&2; exit 1; }
-    [[ ! -e /dev/disk/by-id/usb-Linux_File-Stor_Gadget_''${flash_id}-0:0 ]] || {
+    existing_disks=(/dev/disk/by-id/usb-*_"''${flash_id}"-0:0)
+    [[ ''${#existing_disks[@]} -eq 0 ]] || {
       echo "A matching recovery gadget is already connected." >&2; exit 1;
     }
   fi
@@ -78,13 +79,17 @@ in
     ''}
     fi
   )
-  disk=/dev/disk/by-id/usb-Linux_File-Stor_Gadget_''${flash_id}-0:0
+  disk=
   for ((attempt=0; attempt<120; attempt++)); do
-    [[ -b "$disk" ]] && break
+    disk_candidates=(/dev/disk/by-id/usb-*_"''${flash_id}"-0:0)
+    if [[ ''${#disk_candidates[@]} -eq 1 && -b ''${disk_candidates[0]} ]]; then
+      disk=''${disk_candidates[0]}
+      break
+    fi
     sleep 1
   done
-  if [[ ! -b "$disk" ]]; then
-    echo "The recovery kernel did not expose the NVMe disk." >&2
+  if [[ -z "$disk" ]]; then
+    echo "The recovery kernel did not expose exactly one USB disk for flash-id $flash_id." >&2
     exit 1
   fi
   if [[ $(blockdev --getsize64 "$disk") -lt $image_bytes ]]; then

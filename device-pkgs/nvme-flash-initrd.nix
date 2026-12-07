@@ -73,10 +73,12 @@ let
     # Erase the old partition table before the host can discover it.
     dd if=/dev/zero of="$disk" bs=1M count=4 conv=notrunc
     sync
-    echo "$udc" > "$gadget/UDC"
     if test -w /sys/class/usb_role/usb2-0-role-switch/role; then
       echo device > /sys/class/usb_role/usb2-0-role-switch/role
     fi
+    # Put the dual-role controller into peripheral mode before binding the
+    # gadget, so the UDC starts with the USB-C port already in device role.
+    echo "$udc" > "$gadget/UDC"
     echo "NVMe exported over USB: $disk"
     while true; do
       if read -r command < /dev/ttyGS0 && test "$command" = recovery; then
